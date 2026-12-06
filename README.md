@@ -2,6 +2,8 @@
 
 Noise Control 是人聲降噪音訊工作台，支援錄音檔與麥克風即時收音，可播放、比較並下載原始與降噪版本。
 
+**[線上試用 Noise Control](https://noise-reduction-web.onrender.com/)**
+
 ## 兩種音訊來源
 
 - 錄音檔：上傳 WAV、MP3、M4A，伺服器處理後提供原始及降噪 WAV，可播放及下載。
