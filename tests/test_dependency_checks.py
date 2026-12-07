@@ -42,7 +42,7 @@ class DependencyCheckTests(unittest.TestCase):
                 self.assertGreaterEqual(Version(version), Version("2026.10.19"))
 
     def test_optional_dependencies_do_not_regress_to_known_vulnerable_versions(self):
-        minimums = {"filelock": "4.2.1", "setuptools": "84.1.0"}
+        minimums = {"filelock": "4.3.3", "setuptools": "84.1.0"}
         packages = scanner.inventory()
         for name, minimum in minimums.items():
             versions = [row["version"] for row in packages if row["name"] == name]
