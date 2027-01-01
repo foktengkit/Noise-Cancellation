@@ -12,188 +12,212 @@
   <body>
     <header class="app-header">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><i data-lucide="audio-lines"></i></span>
+        <span class="brand-mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span>
         <h1>Noise Control</h1>
-        <span class="header-label">人聲降噪</span>
       </div>
       <div class="header-actions">
         <button id="recordings-button" class="icon-button header-tool" type="button" title="音訊紀錄" aria-label="音訊紀錄" aria-haspopup="dialog" aria-controls="recordings-dialog">
-          <i data-lucide="history"></i>
+          <i data-lucide="history"></i><span>音訊紀錄</span>
         </button>
+        <label class="icon-button theme-switch" title="切換深色模式">
+          <input type="checkbox" id="dark-theme" role="switch" aria-label="深色模式" />
+          <i data-lucide="moon"></i><i data-lucide="sun"></i>
+        </label>
       </div>
     </header>
 
     <main class="app-shell">
-      <form id="upload-form" class="input-panel">
-        <div class="panel-heading"><h2>音訊來源</h2></div>
-        <div class="mode-tabs" role="tablist" aria-label="音訊來源">
-          <button id="file-tab" type="button" role="tab" aria-selected="true" aria-controls="file-panel">
-            <i data-lucide="file-audio"></i>錄音檔
-          </button>
-          <button id="mic-tab" type="button" role="tab" aria-selected="false" aria-controls="mic-panel" tabindex="-1">
-            <i data-lucide="mic"></i>麥克風
-          </button>
+      <div class="workspace-title">
+        <h2>人聲降噪</h2>
+        <p id="retention" hidden><i data-lucide="shield-check" aria-hidden="true"></i><span></span></p>
+      </div>
+      <form id="upload-form">
+        <div class="workspace">
+          <div class="input-panel">
+            <div class="mode-tabs" role="tablist" aria-label="音訊來源">
+              <button id="file-tab" type="button" role="tab" aria-selected="true" aria-controls="file-panel">
+                <i data-lucide="upload"></i>上傳檔案
+              </button>
+              <button id="mic-tab" type="button" role="tab" aria-selected="false" aria-controls="mic-panel" tabindex="-1">
+                <i data-lucide="mic"></i>即時錄音
+              </button>
+            </div>
+
+            <section id="file-panel" class="source-panel" role="tabpanel" aria-labelledby="file-tab">
+              <div class="file-source">
+                <label class="dropzone" id="dropzone">
+                  <input id="file-input" name="file" type="file" aria-label="選擇音訊檔" accept=".wav,.mp3,.m4a,audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/x-m4a" />
+                  <span class="sound-art" aria-hidden="true">
+                    <canvas id="sound-lines" width="1600" height="380"></canvas>
+                    <span class="audio-sheet"><i data-lucide="audio-lines"></i></span>
+                    <i data-lucide="sparkle"></i><i data-lucide="sparkle"></i>
+                  </span>
+                  <i data-lucide="file-audio" class="file-icon" aria-hidden="true"></i>
+                  <strong id="file-label">將音訊檔拖放至此</strong>
+                  <span class="format-label"><span id="file-detail">WAV、MP3、M4A</span><span id="file-limit">25 MB · 最長 2 分鐘</span></span>
+                  <span class="choose-file"><i data-lucide="folder-open"></i>選擇檔案</span>
+                  <i data-lucide="replace" class="replace-icon" aria-hidden="true"></i>
+                </label>
+                <button class="icon-button" type="button" id="remove-file" title="移除所選檔案" aria-label="移除所選檔案" hidden><i data-lucide="x"></i></button>
+              </div>
+              <div class="sample-picker">
+                <label for="sample-select">範例音訊</label>
+                <select id="sample-select" aria-label="範例音訊">
+                  <option value="fan" data-engine="rnnoise" data-url="/assets/sample-noisy.wav" data-filename="合成人聲範例.wav" data-icon="fan" data-peaks="1117754731494b987118f4a4845511696647319656811111">風扇白噪音</option>
+                  <option value="hum" data-engine="rnnoise" data-url="/assets/sample-hum.wav" data-filename="低頻嗡聲範例.wav" data-icon="activity" data-peaks="1117754721494b987118f494835511696546319646811111">低頻嗡聲</option>
+                  <option value="wind" data-engine="rnnoise" data-url="/assets/sample-wind.wav" data-filename="模擬風聲範例.wav" data-icon="wind" data-peaks="4417964764497b889309f595a457526a9658619766855125">模擬風聲</option>
+                  <option value="keyboard" data-engine="rnnoise" data-url="/assets/sample-keyboard.wav" data-filename="模擬鍵盤聲範例.wav" data-icon="keyboard" data-peaks="53499768446a7ca98659f6b69866409a877964a877a34444">鍵盤敲擊</option>
+                  <option value="strong" data-engine="rnnoise" data-url="/assets/sample-strong.wav" data-filename="強噪音範例.wav" data-icon="volume-2" data-peaks="4348766743596a987338f6a5856633797757549656844433">強噪音</option>
+                  <option value="clean" data-engine="rnnoise" data-url="/assets/sample-clean.wav" data-filename="乾淨人聲範例.wav" data-icon="mic" data-peaks="00088668405a6ba98009f6a59566007a775841a767920000">乾淨人聲</option>
+                  <option value="speakers" data-engine="separate" data-url="/assets/sample-speakers.wav" data-filename="合成雙人聲範例.wav" data-icon="users" data-peaks="6fac7b8b76a894090b4acbea4adbacbc74b718a9a44697a7" disabled hidden>雙人聲重疊</option>
+                </select>
+                <button id="sample-button" class="text-button" type="button" title="載入選擇的範例" aria-label="載入選擇的範例">
+                  <i data-lucide="plus"></i>載入
+                </button>
+              </div>
+              <div class="processing-option engine-option" id="engine-option" hidden>
+                <label for="file-engine">處理模式</label>
+                <select id="file-engine" aria-label="處理模式">
+                  <option value="rnnoise">人聲降噪</option>
+                  <option value="separate">雙人聲分離</option>
+                </select>
+              </div>
+            </section>
+
+            <section id="mic-panel" class="source-panel" role="tabpanel" aria-labelledby="mic-tab" hidden>
+              <div class="recording-readout">
+                <span class="recording-caption"><span id="recording-indicator" class="recording-indicator" aria-hidden="true"></span>錄音時間</span>
+                <output id="recording-time">00:00</output>
+                <span id="live-latency">每次最長 2 分鐘</span>
+              </div>
+              <button id="record-button" class="primary-button record-button" type="button">
+                <span class="record-idle"><i data-lucide="mic"></i></span><span class="record-active"><i data-lucide="square"></i></span><span id="record-label">開始收音</span>
+              </button>
+              <label class="toggle-row">
+                <span class="toggle-label"><i data-lucide="headphones" aria-hidden="true"></i>耳機監聽</span>
+                <span class="switch"><input id="monitor-toggle" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span></span>
+              </label>
+              <fieldset class="monitor-modes" id="monitor-modes" disabled>
+                <legend class="sr-only">監聽版本</legend>
+                <label><input type="radio" name="monitor-mode" value="original" /><span>原始</span></label>
+                <label><input type="radio" name="monitor-mode" value="denoised" checked /><span>降噪後</span></label>
+              </fieldset>
+            </section>
+          </div>
+
+          <section class="editor" aria-label="音訊比較工作區" hidden>
+            <div class="processing-option source-option" id="source-option" hidden>
+              <label for="source-select">保留人聲</label>
+              <select id="source-select" aria-label="保留人聲">
+                <option value="0">人聲 1</option>
+                <option value="1">人聲 2</option>
+              </select>
+            </div>
+            <div class="editor-heading">
+              <p id="session-name" class="session-name">未命名音訊</p>
+              <span id="editor-state" class="editor-state"><span aria-hidden="true"></span><span id="editor-state-label">等待音訊</span></span>
+            </div>
+
+            <div class="audio-metrics" aria-label="音訊資訊" hidden>
+              <div><span class="metric-label">音訊長度</span><output id="metric-duration">--:--</output></div>
+              <div><span class="metric-label">取樣率</span><output id="metric-rate">-- <small>Hz</small></output></div>
+              <div><span class="metric-label">輸出格式</span><output>WAV <small>16 bit</small></output></div>
+            </div>
+
+            <section class="results" aria-label="比較結果">
+              <article class="audio-track original-track" id="original-track">
+                <div class="track-heading">
+                  <span class="track-letter" aria-hidden="true">A</span>
+                  <div class="track-title"><h3>原始音訊</h3><p id="original-meta">尚未載入</p></div>
+                  <span class="track-state" id="original-state">ORIGINAL</span>
+                  <button class="icon-button" type="button" data-retry="original" title="重新載入原始音訊" aria-label="重新載入原始音訊" hidden><i data-lucide="refresh-cw"></i></button>
+                  <a id="original-download" class="icon-button" title="下載原始 WAV" aria-label="下載原始 WAV" hidden download="original.wav"><i data-lucide="download"></i></a>
+                </div>
+                <p id="original-error" class="track-error" role="status" hidden>音訊載入失敗或已過期。</p>
+                <div class="waveform-stage">
+                  <div class="wave-area">
+                    <canvas id="original-waveform" width="1000" height="160" role="img" aria-label="原始音訊波形"></canvas>
+                    <div class="wave-playhead" id="original-playhead" hidden></div>
+                    <span class="wave-empty"><i data-lucide="audio-lines" aria-hidden="true"></i><span id="original-wave-message">等待音訊</span></span>
+                  </div>
+                </div>
+                <div class="time-ruler" id="original-ruler" aria-hidden="true"><span>00:00</span><span>--:--</span><span>--:--</span><span>--:--</span><span>--:--</span></div>
+                <div class="track-transport">
+                  <button class="play-button" type="button" data-play="original" title="播放原始音訊" aria-label="播放原始音訊" disabled><span class="icon-play"><i data-lucide="play"></i></span><span class="icon-pause"><i data-lucide="pause"></i></span></button>
+                  <div class="seek-control"><input type="range" data-seek="original" min="0" max="1000" step="1" value="0" aria-label="原始音訊播放進度" disabled /><div class="playback-time"><span id="original-current">00:00</span><span id="original-duration">00:00</span></div></div>
+                  <button class="icon-button mute-button" type="button" data-mute="original" title="靜音原始音訊" aria-label="靜音原始音訊" aria-pressed="false" disabled><span class="icon-volume"><i data-lucide="volume-2"></i></span><span class="icon-muted"><i data-lucide="volume-x"></i></span></button>
+                  <select class="speed-select" data-speed="original" aria-label="原始音訊播放速度" title="播放速度" disabled><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+                </div>
+                <audio id="original-audio" preload="metadata" hidden></audio>
+              </article>
+
+              <article class="audio-track denoised-track" id="denoised-track">
+                <div class="track-heading">
+                  <span class="track-letter" aria-hidden="true">B</span>
+                  <div class="track-title"><h3>降噪後</h3><p id="denoised-meta">尚未處理</p></div>
+                  <span class="track-state" id="denoised-state">DENOISED</span>
+                  <button class="icon-button" type="button" data-retry="denoised" title="重新載入降噪音訊" aria-label="重新載入降噪音訊" hidden><i data-lucide="refresh-cw"></i></button>
+                  <a id="denoised-download" class="icon-button" title="下載降噪 WAV" aria-label="下載降噪 WAV" hidden download="denoised.wav"><i data-lucide="download"></i>下載</a>
+                </div>
+                <p id="denoised-error" class="track-error" role="status" hidden>音訊載入失敗或已過期。</p>
+                <div class="waveform-stage">
+                  <div class="wave-area">
+                    <canvas id="denoised-waveform" width="1000" height="160" role="img" aria-label="降噪後音訊波形"></canvas>
+                    <div class="wave-playhead" id="denoised-playhead" hidden></div>
+                    <span class="wave-empty"><i data-lucide="sparkles" aria-hidden="true"></i><span id="denoised-wave-message">等待降噪結果</span></span>
+                  </div>
+                </div>
+                <div class="time-ruler" id="denoised-ruler" aria-hidden="true"><span>00:00</span><span>--:--</span><span>--:--</span><span>--:--</span><span>--:--</span></div>
+                <div class="track-transport">
+                  <button class="play-button" type="button" data-play="denoised" title="播放降噪音訊" aria-label="播放降噪音訊" disabled><span class="icon-play"><i data-lucide="play"></i></span><span class="icon-pause"><i data-lucide="pause"></i></span></button>
+                  <div class="seek-control"><input type="range" data-seek="denoised" min="0" max="1000" step="1" value="0" aria-label="降噪音訊播放進度" disabled /><div class="playback-time"><span id="denoised-current">00:00</span><span id="denoised-duration">00:00</span></div></div>
+                  <button class="icon-button mute-button" type="button" data-mute="denoised" title="靜音降噪音訊" aria-label="靜音降噪音訊" aria-pressed="false" disabled><span class="icon-volume"><i data-lucide="volume-2"></i></span><span class="icon-muted"><i data-lucide="volume-x"></i></span></button>
+                  <select class="speed-select" data-speed="denoised" aria-label="降噪音訊播放速度" title="播放速度" disabled><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+                </div>
+                <audio id="denoised-audio" preload="metadata" hidden></audio>
+              </article>
+            </section>
+
+            <footer class="editor-footer">
+              <p id="result-expiry" class="result-expiry" hidden></p>
+            </footer>
+          </section>
         </div>
-
-        <section id="file-panel" class="source-panel" role="tabpanel" aria-labelledby="file-tab">
-          <label class="dropzone" id="dropzone">
-            <input id="file-input" name="file" type="file" accept=".wav,.mp3,.m4a,audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/x-m4a" />
-            <span class="upload-symbol"><i data-lucide="upload" aria-hidden="true"></i></span>
-            <strong id="file-label">選擇音訊檔</strong>
-            <span id="file-detail" class="format-label">WAV · MP3 · M4A</span>
-            <small id="file-limit">25 MB · 最長 2 分鐘</small>
-          </label>
-          <div class="sample-picker">
-            <label for="sample-select">範例音訊</label>
-            <select id="sample-select" aria-label="範例音訊">
-              <option value="fan" data-engine="rnnoise" data-url="/assets/sample-noisy.wav" data-filename="合成人聲範例.wav">風扇與白噪音</option>
-              <option value="hum" data-engine="rnnoise" data-url="/assets/sample-hum.wav" data-filename="低頻嗡聲範例.wav">60 Hz 低頻嗡聲</option>
-              <option value="wind" data-engine="rnnoise" data-url="/assets/sample-wind.wav" data-filename="模擬風聲範例.wav">模擬風聲</option>
-              <option value="keyboard" data-engine="rnnoise" data-url="/assets/sample-keyboard.wav" data-filename="模擬鍵盤聲範例.wav">模擬鍵盤敲擊</option>
-              <option value="strong" data-engine="rnnoise" data-url="/assets/sample-strong.wav" data-filename="強噪音範例.wav">強噪音</option>
-              <option value="clean" data-engine="rnnoise" data-url="/assets/sample-clean.wav" data-filename="乾淨人聲範例.wav">乾淨人聲</option>
-              <option value="speakers" data-engine="separate" data-url="/assets/sample-speakers.wav" data-filename="合成雙人聲範例.wav" disabled hidden>雙人聲重疊</option>
-            </select>
-            <button id="sample-button" class="icon-button sample-button" type="button" title="載入選擇的範例" aria-label="載入選擇的範例">
-              <i data-lucide="folder-open"></i>
-            </button>
-          </div>
-          <div class="processing-option engine-option" id="engine-option" hidden>
-            <label for="file-engine">處理模式</label>
-            <select id="file-engine" aria-label="處理模式">
-              <option value="rnnoise">人聲降噪</option>
-              <option value="separate">雙人聲分離</option>
-            </select>
-          </div>
-        </section>
-
-        <section id="mic-panel" class="source-panel" role="tabpanel" aria-labelledby="mic-tab" hidden>
-          <div class="recording-readout">
-            <span class="recording-caption"><span id="recording-indicator" class="recording-indicator" aria-hidden="true"></span>錄音時間</span>
-            <output id="recording-time">00:00</output>
-            <span id="live-latency">每次最長 2 分鐘</span>
-          </div>
-          <button id="record-button" class="primary-button record-button" type="button">
-            <span class="record-idle"><i data-lucide="mic"></i></span><span class="record-active"><i data-lucide="square"></i></span><span id="record-label">開始收音</span>
-          </button>
-          <label class="toggle-row">
-            <span class="toggle-label"><i data-lucide="headphones" aria-hidden="true"></i>耳機監聽</span>
-            <span class="switch"><input id="monitor-toggle" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span></span>
-          </label>
-          <fieldset class="monitor-modes" id="monitor-modes" disabled>
-            <legend class="sr-only">監聽版本</legend>
-            <label><input type="radio" name="monitor-mode" value="original" /><span>原始</span></label>
-            <label><input type="radio" name="monitor-mode" value="denoised" checked /><span>降噪後</span></label>
-          </fieldset>
-        </section>
-
-        <section class="strength-controls" aria-label="降噪設定">
-          <div class="panel-heading"><h2>降噪強度</h2></div>
-          <div class="control-row">
-            <label for="strength">降噪強度 <span id="strength-mode" class="setting-mode">均衡</span></label>
+        <section class="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title"><i data-lucide="sliders-horizontal"></i>降噪設定</h2>
+          <div class="strength-controls">
+            <label for="strength">降噪強度 <span id="strength-mode" class="sr-only">均衡</span></label>
             <output id="strength-value" for="strength">85<span>%</span></output>
+            <input id="strength" name="strength" type="range" min="0" max="100" value="85" aria-label="降噪強度" />
+            <div class="strength-presets" role="group" aria-label="降噪強度預設">
+              <button type="button" data-strength="50" aria-pressed="false">輕度</button>
+              <button type="button" data-strength="85" aria-pressed="true">均衡</button>
+              <button type="button" data-strength="100" aria-pressed="false">強力</button>
+            </div>
+            <div class="processing-option">
+              <label for="hum-filter">低頻嗡聲抑制</label>
+              <select id="hum-filter" name="humFilter" aria-label="低頻嗡聲抑制">
+                <option value="off">關閉</option>
+                <option value="50">50 Hz</option>
+                <option value="60">60 Hz</option>
+              </select>
+            </div>
+            <div class="processing-option">
+              <span>輸出格式</span>
+              <span class="output-spec">WAV · 16 bit</span>
+            </div>
           </div>
-          <input id="strength" name="strength" type="range" min="0" max="100" value="85" aria-label="降噪強度" />
-          <div class="strength-presets" role="group" aria-label="降噪強度預設">
-            <button type="button" data-strength="50" aria-pressed="false">輕度</button>
-            <button type="button" data-strength="85" aria-pressed="true">均衡</button>
-            <button type="button" data-strength="100" aria-pressed="false">強力</button>
-          </div>
-          <div class="processing-option">
-            <label for="hum-filter">低頻嗡聲抑制</label>
-            <select id="hum-filter" name="humFilter" aria-label="低頻嗡聲抑制">
-              <option value="off">關閉</option>
-              <option value="50">50 Hz</option>
-              <option value="60">60 Hz</option>
-            </select>
-          </div>
+          <button class="primary-button process-button" id="process-button" type="submit" disabled>
+            <span class="process-idle"><i data-lucide="sparkles"></i></span>
+            <span class="process-busy"><i data-lucide="loader-circle"></i></span>
+            <span id="process-label">開始降噪</span>
+          </button>
+          <p class="status" id="status" role="status">等待音訊</p>
         </section>
-
-        <button class="primary-button process-button" id="process-button" type="submit">
-          <span class="process-idle"><i data-lucide="wand-sparkles"></i></span>
-          <span class="process-busy"><i data-lucide="loader-circle"></i></span>
-          <span id="process-label">開始降噪</span>
-        </button>
-
-        <div class="panel-status"><p class="status" id="status" role="status">等待音訊</p></div>
       </form>
-
-      <section class="editor" aria-label="音訊比較工作區">
-        <div class="processing-option source-option" id="source-option" hidden>
-          <label for="source-select">保留人聲</label>
-          <select id="source-select" aria-label="保留人聲">
-            <option value="0">人聲 1</option>
-            <option value="1">人聲 2</option>
-          </select>
-        </div>
-        <div class="editor-heading">
-          <div><h2>音訊比較</h2><p id="session-name" class="session-name">未命名音訊</p></div>
-          <span id="editor-state" class="editor-state"><span aria-hidden="true"></span><span id="editor-state-label">等待音訊</span></span>
-        </div>
-
-        <div class="audio-metrics" aria-label="音訊資訊">
-          <div><span class="metric-label">音訊長度</span><output id="metric-duration">--:--</output></div>
-          <div><span class="metric-label">取樣率</span><output id="metric-rate">-- <small>Hz</small></output></div>
-          <div><span class="metric-label">輸出格式</span><output>WAV <small>16 bit</small></output></div>
-        </div>
-
-        <section class="results" aria-label="比較結果">
-          <article class="audio-track original-track" id="original-track">
-            <div class="track-heading">
-              <span class="track-letter" aria-hidden="true">A</span>
-              <div class="track-title"><h3>原始音訊</h3><p id="original-meta">尚未載入</p></div>
-              <span class="track-state" id="original-state">ORIGINAL</span>
-              <button class="icon-button" type="button" data-retry="original" title="重新載入原始音訊" aria-label="重新載入原始音訊" hidden><i data-lucide="refresh-cw"></i></button>
-              <a id="original-download" class="icon-button" title="下載原始 WAV" aria-label="下載原始 WAV" hidden download="original.wav"><i data-lucide="download"></i></a>
-            </div>
-            <p id="original-error" class="track-error" role="status" hidden>音訊載入失敗或已過期。</p>
-            <div class="waveform-stage">
-              <div class="wave-area">
-                <canvas id="original-waveform" width="1000" height="160" role="img" aria-label="原始音訊波形"></canvas>
-                <div class="wave-playhead" id="original-playhead" hidden></div>
-                <span class="wave-empty"><i data-lucide="audio-lines" aria-hidden="true"></i><span id="original-wave-message">等待音訊</span></span>
-              </div>
-            </div>
-            <div class="time-ruler" id="original-ruler" aria-hidden="true"><span>00:00</span><span>--:--</span><span>--:--</span><span>--:--</span><span>--:--</span></div>
-            <div class="track-transport">
-              <button class="play-button" type="button" data-play="original" title="播放原始音訊" aria-label="播放原始音訊" disabled><span class="icon-play"><i data-lucide="play"></i></span><span class="icon-pause"><i data-lucide="pause"></i></span></button>
-              <div class="seek-control"><input type="range" data-seek="original" min="0" max="1000" step="1" value="0" aria-label="原始音訊播放進度" disabled /><div class="playback-time"><span id="original-current">00:00</span><span id="original-duration">00:00</span></div></div>
-              <button class="icon-button mute-button" type="button" data-mute="original" title="靜音原始音訊" aria-label="靜音原始音訊" aria-pressed="false" disabled><span class="icon-volume"><i data-lucide="volume-2"></i></span><span class="icon-muted"><i data-lucide="volume-x"></i></span></button>
-              <select class="speed-select" data-speed="original" aria-label="原始音訊播放速度" title="播放速度" disabled><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-            </div>
-            <audio id="original-audio" preload="metadata" hidden></audio>
-          </article>
-
-          <article class="audio-track denoised-track" id="denoised-track">
-            <div class="track-heading">
-              <span class="track-letter" aria-hidden="true">B</span>
-              <div class="track-title"><h3>降噪後</h3><p id="denoised-meta">尚未處理</p></div>
-              <span class="track-state" id="denoised-state">DENOISED</span>
-              <button class="icon-button" type="button" data-retry="denoised" title="重新載入降噪音訊" aria-label="重新載入降噪音訊" hidden><i data-lucide="refresh-cw"></i></button>
-              <a id="denoised-download" class="icon-button" title="下載降噪 WAV" aria-label="下載降噪 WAV" hidden download="denoised.wav"><i data-lucide="download"></i></a>
-            </div>
-            <p id="denoised-error" class="track-error" role="status" hidden>音訊載入失敗或已過期。</p>
-            <div class="waveform-stage">
-              <div class="wave-area">
-                <canvas id="denoised-waveform" width="1000" height="160" role="img" aria-label="降噪後音訊波形"></canvas>
-                <div class="wave-playhead" id="denoised-playhead" hidden></div>
-                <span class="wave-empty"><i data-lucide="sparkles" aria-hidden="true"></i><span id="denoised-wave-message">等待降噪結果</span></span>
-              </div>
-            </div>
-            <div class="time-ruler" id="denoised-ruler" aria-hidden="true"><span>00:00</span><span>--:--</span><span>--:--</span><span>--:--</span><span>--:--</span></div>
-            <div class="track-transport">
-              <button class="play-button" type="button" data-play="denoised" title="播放降噪音訊" aria-label="播放降噪音訊" disabled><span class="icon-play"><i data-lucide="play"></i></span><span class="icon-pause"><i data-lucide="pause"></i></span></button>
-              <div class="seek-control"><input type="range" data-seek="denoised" min="0" max="1000" step="1" value="0" aria-label="降噪音訊播放進度" disabled /><div class="playback-time"><span id="denoised-current">00:00</span><span id="denoised-duration">00:00</span></div></div>
-              <button class="icon-button mute-button" type="button" data-mute="denoised" title="靜音降噪音訊" aria-label="靜音降噪音訊" aria-pressed="false" disabled><span class="icon-volume"><i data-lucide="volume-2"></i></span><span class="icon-muted"><i data-lucide="volume-x"></i></span></button>
-              <select class="speed-select" data-speed="denoised" aria-label="降噪音訊播放速度" title="播放速度" disabled><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-            </div>
-            <audio id="denoised-audio" preload="metadata" hidden></audio>
-          </article>
-        </section>
-
-        <footer class="editor-footer">
-          <p id="result-expiry" class="result-expiry" hidden></p>
-        </footer>
+      <section class="samples" aria-labelledby="samples-title">
+        <h2 id="samples-title">範例音訊</h2>
+        <div id="sample-list"></div>
       </section>
     </main>
     <dialog id="recordings-dialog" aria-labelledby="recordings-title">

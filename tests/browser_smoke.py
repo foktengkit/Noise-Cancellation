@@ -94,8 +94,10 @@ class ChromePage:
                 if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) issues.push(e.id || e.className || e.tagName);
             }
             const bounds = s => document.querySelector(s).getBoundingClientRect();
-            const source = bounds('.input-panel'), editor = bounds('.editor');
-            if (source.right > editor.left + 1 && source.bottom > editor.top + 1) issues.push('panels overlap');
+            for (const [left, right] of [['.input-panel', '.editor'], ['.workspace', '.settings'], ['#upload-form', '.samples']]) {
+                const a = bounds(left), b = bounds(right);
+                if (a.width && b.width && a.right > b.left + 1 && a.bottom > b.top + 1) issues.push(left + ' overlaps ' + right);
+            }
             if (bounds('.brand').right > bounds('.header-actions').left - 4) issues.push('header overlap');
             for (const button of document.querySelectorAll('.app-header .icon-button')) {
                 if (!button.querySelector('svg')) issues.push('missing header icon: ' + button.id);
@@ -130,17 +132,29 @@ def run(url, executable):
             page.call("Runtime.enable")
             page.call("Page.enable")
             for name, width, height in [("desktop", 1280, 900), ("mobile", 390, 844)]:
-                page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+                page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": name == "mobile"})
                 page.call("Page.navigate", {"url": url})
                 page.wait_for_app()
                 assert page.evaluate("document.title === 'Noise Control | 音訊工作台'")
                 assert page.evaluate("document.querySelector('.brand h1').textContent === 'Noise Control'")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name + " overflow"
                 page.check_layout()
+                assert page.evaluate("document.querySelector('.editor').hidden && document.querySelector('#process-button').disabled")
                 page.screenshot(artifacts / (name + "-file.png"))
-                page.click("#sample-button")
+                page.click("#dark-theme")
+                assert page.evaluate("getComputedStyle(document.documentElement).colorScheme === 'dark'")
+                page.wait_for("document.getAnimations().length === 0")
+                page.screenshot(artifacts / (name + "-dark.png"))
+                page.click("#dark-theme")
+                page.wait_for("document.getAnimations().length === 0")
+                sample_button = "[data-sample=fan]" if width > 760 else "#sample-button"
+                assert page.evaluate("!!document.querySelector('" + sample_button + "').offsetWidth")
+                page.click(sample_button)
                 page.wait_for("document.querySelector('#status').textContent === '範例已載入'")
                 page.wait_for("!document.querySelector('[data-play=original]').disabled")
+                assert page.evaluate("!document.querySelector('.editor').hidden && document.querySelector('#denoised-track').hidden")
+                page.wait_for("document.querySelector('#original-track').dataset.waveformState === 'ready'")
+                page.screenshot(artifacts / (name + "-preview.png"))
                 assert page.evaluate("document.querySelector('#session-name').textContent === '合成人聲範例.wav'")
                 assert page.evaluate("document.querySelector('#original-audio').duration >= 7.9")
                 page.click('[data-strength="50"]')
@@ -157,10 +171,12 @@ def run(url, executable):
                 page.click("#process-button")
                 page.wait_for("document.querySelector('#status').textContent === '處理完成'")
                 page.wait_for("!document.querySelector('[data-play=denoised]').disabled")
+                page.evaluate("originalAudio.currentTime = 3")
                 page.click('[data-play="original"]')
                 page.wait_for("!document.querySelector('#original-audio').paused")
                 page.click('[data-play="denoised"]')
                 page.wait_for("!document.querySelector('#denoised-audio').paused && document.querySelector('#original-audio').paused")
+                assert page.evaluate("denoisedAudio.currentTime >= 3 && Math.abs(originalAudio.currentTime - denoisedAudio.currentTime) < .5")
                 page.click('[data-play="denoised"]')
                 page.wait_for("document.querySelector('#denoised-audio').paused")
                 assert page.evaluate("document.querySelector('#metric-rate').textContent.includes('16000')")
@@ -183,6 +199,7 @@ def run(url, executable):
                 page.evaluate("document.querySelector('#hum-filter').value = '60'")
                 assert page.evaluate("document.querySelector('[data-play=original]').disabled")
                 page.click("#mic-tab")
+                assert page.evaluate("document.querySelector('.editor').hidden && document.querySelector('.samples').hidden")
                 page.click("#record-button")
                 page.wait_for("document.querySelector('#record-label').textContent === '停止收音'")
                 assert page.evaluate("document.querySelector('#hum-filter').disabled")
@@ -224,12 +241,15 @@ def run(url, executable):
                 assert not page.errors, page.errors
                 print(json.dumps({"viewport": name, "waveformPixels": pixels, "microphone": "passed", "upload": "passed", "sample": "passed", "transport": "passed", "presets": "passed", "privateDeletion": "passed", "simplifiedHeader": "passed"}))
             page.clear_recordings()
+            page.click("#remove-file")
+            assert page.evaluate("!fileInput.files.length && document.querySelector('.editor').hidden && document.querySelector('#process-button').disabled")
             page.click("#sample-button")
             page.wait_for("document.querySelector('#status').textContent === '範例已載入'")
             page.evaluate("const longName = 'voice-recording-'.repeat(15) + '.wav'; document.querySelector('#file-label').textContent = longName; document.querySelector('#session-name').textContent = longName;")
-            for width, height in [(1920,1080),(1440,900),(1024,768),(768,1024),(721,900),(720,900),(390,844),(320,740)]:
-                page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+            for width, height in [(1920,1080),(1440,900),(1024,768),(1001,768),(768,1024),(761,900),(760,900),(721,900),(720,900),(390,844),(320,740)]:
+                page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width <= 760})
                 page.check_layout()
+                assert page.evaluate("document.querySelector('#file-label').clientHeight <= 45")
                 if width in (1440, 768, 320):
                     page.screenshot(artifacts / ("layout-long-name-" + str(width) + ".png"))
             page.evaluate("document.querySelector('#mic-tab').dispatchEvent(new KeyboardEvent('keydown', {key:'End',bubbles:true}))")
@@ -241,6 +261,7 @@ def run(url, executable):
             assert not page.errors, page.errors
             print("Responsive layouts 320-1920px, long filenames, keyboard tabs and slider theme: passed")
             if page.evaluate("settings.separationEnabled"):
+                page.click("#remove-file")
                 page.evaluate("document.querySelector('#file-engine').value='separate';document.querySelector('#file-engine').dispatchEvent(new Event('change'))")
                 assert page.evaluate("document.querySelector('#strength').disabled && document.querySelector('#hum-filter').disabled")
                 assert page.evaluate("document.querySelector('#file-limit').textContent.includes('15 秒')")

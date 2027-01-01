@@ -5,6 +5,9 @@ const strength = $("#strength");
 const humFilter = $("#hum-filter");
 const fileEngine = $("#file-engine");
 const sampleSelect = $("#sample-select");
+const editor = $(".editor");
+const sampleList = $("#sample-list");
+const theme = $("#dark-theme");
 let separatedResults = [];
 const statusText = $("#status");
 const recordButton = $("#record-button");
@@ -19,7 +22,7 @@ let busy = false;
 let micSession = null;
 let settings = { maxUploadBytes: 25 * 1024 * 1024, maxDurationSeconds: 120, maxSeparationDurationSeconds: 15, chunkSeconds: 0.25 };
 let previewUrl = null;
-let selectionVersion = 0;
+let resultMode = "file";
 let sessionPromise = null;
 let sessionPending = false;
 let currentResult = null;
@@ -29,7 +32,80 @@ const waveformControllers = {};
 const mediaTimers = {};
 const playbackStates = { original: "empty", denoised: "empty" };
 const trackKinds = ["original", "denoised"];
-const trackColors = { original: "#758bb3", denoised: "#168477" };
+const trackColors = { original: "#6178ee", denoised: "#16ad91" };
+
+function setTheme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  $("meta[name=theme-color]").content = dark ? "#1b1c21" : "#ffffff";
+  theme.checked = dark;
+}
+
+try { setTheme(localStorage.getItem("theme") === "dark"); } catch { /* Storage is optional. */ }
+theme.addEventListener("change", () => {
+  setTheme(theme.checked);
+  try { localStorage.setItem("theme", theme.checked ? "dark" : "light"); } catch { /* Private browsing. */ }
+});
+
+// The two ribbons belong to the empty drop target, never to the user's waveform.
+function drawSoundLines() {
+  const canvas = $("#sound-lines");
+  const ctx = canvas.getContext("2d");
+  ctx.scale(canvas.width / 800, canvas.height / 190);
+  for (const side of [0, 1]) {
+    ctx.save();
+    if (side) { ctx.translate(800, 0); ctx.scale(-1, 1); }
+    const ink = ctx.createLinearGradient(0, 0, 372, 0);
+    ink.addColorStop(0, side ? "#9174ff93" : "#527aff92");
+    ink.addColorStop(0.55, side ? "#7588ff82" : "#5e8dff85");
+    ink.addColorStop(1, "#78bfff00");
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.85;
+    for (let i = 0; i < 36; i++) {
+      const t = i / 35;
+      ctx.beginPath();
+      if (side) {
+        ctx.moveTo(-5, 140 - t * 94);
+        ctx.bezierCurveTo(105, 134 + t * 100, 110 - t * 44, -55 + t * 124, 212, 84 + t * 32);
+        ctx.bezierCurveTo(266, 156 + t * 35, 302, 48 - t * 40, 385, 102);
+      } else {
+        ctx.moveTo(-5, 74 + t * 75);
+        ctx.bezierCurveTo(96, -36 + t * 77, 76 + t * 82, 178 + t * 54, 189, 124 - t * 54);
+        ctx.bezierCurveTo(232, 89 - t * 56, 290, 51 + t * 113, 385, 98);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function buildSamples() {
+  for (const option of sampleSelect.options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.sample = option.value;
+    button.title = "載入" + option.textContent + "範例";
+    button.setAttribute("aria-label", button.title);
+    const icon = document.createElement("i");
+    icon.dataset.lucide = option.dataset.icon;
+    const add = document.createElement("i");
+    add.dataset.lucide = "plus";
+    const bars = document.createElement("span");
+    bars.className = "sample-wave";
+    bars.setAttribute("aria-hidden", "true");
+    // 48 normalized RMS levels per bundled demo, without fetching the WAVs on page load.
+    for (const value of option.dataset.peaks) {
+      const bar = document.createElement("b");
+      bar.style.height = (3 + parseInt(value, 16) * 2) + "px";
+      bars.append(bar);
+    }
+    button.append(icon, option.textContent, add, bars);
+    button.addEventListener("click", () => {
+      sampleSelect.value = option.value;
+      void loadSample();
+    });
+    sampleList.append(button);
+  }
+}
 
 function formatTime(seconds) {
   const value = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -46,14 +122,25 @@ function updateRuler(kind, duration) {
 
 function updateFileLimit() {
   const limit = fileEngine.value === "separate" ? settings.maxSeparationDurationSeconds : settings.maxDurationSeconds;
-  $("#file-limit").textContent = Math.round(settings.maxUploadBytes / 1024 / 1024) + " MB · 最長 "
+  $("#file-limit").textContent = "最大 " + Math.round(settings.maxUploadBytes / 1024 / 1024) + " MB · 最長 "
     + (limit < 60 ? limit + " 秒" : limit / 60 + " 分鐘");
+}
+
+function previewTooLong() {
+  return !!previewUrl && originalAudio.currentSrc === previewUrl && originalAudio.duration > settings.maxDurationSeconds;
 }
 
 function updateEditorState(isError = false) {
   const failed = trackKinds.some((kind) => playbackStates[kind] === "error");
   isError = isError || (!!currentResult && failed);
   const hasResult = !!currentResult && trackKinds.every((kind) => playbackStates[kind] === "ready");
+  const live = !!micSession?.ready;
+  editor.hidden = !live && (currentResult ? resultMode !== mode : mode !== "file" || !previewUrl || previewTooLong());
+  $("#denoised-track").hidden = !currentResult && !live;
+  $(".audio-metrics").hidden = !currentResult;
+  $(".editor-heading").hidden = editor.hidden || (mode === "file" && !!fileInput.files.length);
+  $(".workspace").classList.toggle("live", live);
+  $(".workspace").classList.toggle("restored", !!currentResult && !fileInput.files.length && mode === "file" && !editor.hidden);
   const label = isError ? currentResult ? "結果載入失敗" : "處理未完成" : busy ? "處理中" : micSession
     ? micSession.stopping ? "正在保存" : micSession.ready ? "即時收音" : "連線中"
     : hasResult ? "已完成" : currentResult ? "結果載入中" : originalAudio.getAttribute("src") ? "原音已就緒" : "等待音訊";
@@ -122,19 +209,24 @@ function updateControls() {
   sampleSelect.disabled = locked;
   for (const option of sampleSelect.options) {
     option.hidden = option.disabled = option.dataset.engine !== fileEngine.value;
+    const button = sampleList.children[option.index];
+    button.hidden = option.hidden;
+    button.disabled = locked || option.disabled;
   }
   if (!sampleSelect.selectedOptions.length || sampleSelect.selectedOptions[0].disabled) {
     sampleSelect.value = [...sampleSelect.options].find((option) => !option.disabled).value;
   }
   $("#recordings-button").disabled = locked;
+  $(".samples").hidden = mode === "mic";
+  $("#remove-file").disabled = locked;
   document.querySelectorAll("[data-retry]").forEach((button) => { button.disabled = locked; });
   const separating = mode === "file" && fileEngine.value === "separate";
-  $("#process-label").textContent = busy ? "處理中" : separating ? "分離人聲" : "開始降噪";
+  $("#process-label").textContent = busy ? "處理中" : separating ? "分離人聲" : currentResult && fileInput.files.length ? "重新降噪" : "開始降噪";
   document.querySelectorAll("[data-strength]").forEach((button) => { button.disabled = busy || separating || (!!micSession && !micSession.ready); });
   $("#file-tab").disabled = locked;
   $("#mic-tab").disabled = locked;
   fileInput.disabled = locked;
-  $("#process-button").disabled = locked;
+  $("#process-button").disabled = locked || !isSupportedFile(fileInput.files[0]) || previewTooLong();
   strength.disabled = busy || separating || (!!micSession && !micSession.ready);
   humFilter.disabled = locked || separating;
   fileEngine.disabled = locked;
@@ -152,7 +244,7 @@ function updateControls() {
 }
 
 function refreshResultStatus() {
-  if (!currentResult || busy || micSession) return;
+  if (!currentResult || resultMode !== mode || busy || micSession) return;
   if (trackKinds.some((kind) => playbackStates[kind] === "error")) {
     setStatus("音訊載入失敗或已過期。", true);
   } else if (trackKinds.every((kind) => playbackStates[kind] === "ready")) {
@@ -201,6 +293,10 @@ function retryTrack(kind) {
 
 function setMode(next) {
   if (busy || micSession) return;
+  if (mode !== next) {
+    originalAudio.pause();
+    denoisedAudio.pause();
+  }
   mode = next;
   for (const item of ["file", "mic"]) {
     const selected = item === mode;
@@ -212,6 +308,7 @@ function setMode(next) {
   updateFileLimit();
   if (!originalAudio.getAttribute("src")) $("#session-name").textContent = mode === "mic" ? "麥克風錄音" : fileInput.files[0]?.name || "未命名音訊";
   setStatus(mode === "file" ? "等待音訊" : "等待麥克風");
+  if (mode === "file" && previewTooLong()) setStatus("音訊超過長度限制，請選擇較短的檔案。", true);
   updateControls();
 }
 
@@ -234,26 +331,28 @@ function drawSamples(samples, canvasId, color) {
   const mid = canvas.height / 2;
   canvas.closest(".audio-track").classList.toggle("has-waveform", samples.length > 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#e2e9ed";
+  ctx.strokeStyle = "#8895b34a";
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, mid);
   ctx.lineTo(canvas.width, mid);
   ctx.stroke();
   if (!samples.length) return;
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  for (let x = 0; x < canvas.width; x += 1) {
+  for (let x = 0; x < canvas.width; x += 5) {
     const start = Math.floor(x * samples.length / canvas.width);
-    const end = Math.min(samples.length, Math.max(start + 1, Math.floor((x + 1) * samples.length / canvas.width)));
+    const end = Math.min(samples.length, Math.max(start + 1, Math.floor((x + 5) * samples.length / canvas.width)));
     let min = 1;
     let max = -1;
     for (let index = start; index < end; index += 1) {
       min = Math.min(min, samples[index]);
       max = Math.max(max, samples[index]);
     }
-    ctx.moveTo(x, mid - max * mid * 0.9);
-    ctx.lineTo(x, mid - min * mid * 0.9);
+    ctx.moveTo(x + 2, mid - max * mid * 0.9);
+    ctx.lineTo(x + 2, mid - min * mid * 0.9);
   }
   ctx.stroke();
 }
@@ -271,6 +370,12 @@ async function drawWaveform(url, canvasId, color, timeoutMs = 15000) {
   let timeout;
   try {
     const loading = (async () => {
+      // Preview local selections directly. Only the audio element uses the blob URL.
+      if (url === previewUrl) {
+        const bytes = await fileInput.files[0].arrayBuffer();
+        controller.signal.throwIfAborted();
+        return getAudioContext().decodeAudioData(bytes);
+      }
       const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
       if (!response.ok) throw new Error("Audio unavailable");
       return getAudioContext().decodeAudioData(await response.arrayBuffer());
@@ -322,6 +427,7 @@ function clearResult() {
   $("#metric-duration").textContent = "--:--";
   $("#metric-rate").textContent = "-- Hz";
   $("#result-expiry").hidden = true;
+  updateEditorState();
 }
 
 async function ensureSession(force = false) {
@@ -405,7 +511,7 @@ async function loadRecordings() {
           setMode("file");
           busy = true;
           updateControls();
-          clearResult();
+          removeFile();
           $("#session-name").textContent = entry.inputFormat === "microphone" ? "麥克風錄音" : "暫存音訊";
           strength.value = String(Math.round(entry.strength * 100));
           humFilter.value = ["50", "60"].includes(entry.humFilter) ? entry.humFilter : "off";
@@ -417,6 +523,7 @@ async function loadRecordings() {
       }
       for (const kind of trackKinds) {
         const download = historyAction("download", kind === "original" ? "下載原始 WAV" : "下載降噪 WAV", "a");
+        download.append(kind === "original" ? "原音" : "降噪");
         download.href = entry[kind + "Url"];
         download.download = kind + ".wav";
         actions.append(download);
@@ -488,7 +595,10 @@ async function loadSample() {
     const transfer = new DataTransfer();
     transfer.items.add(new File([await response.blob()], sample.dataset.filename, { type: "audio/wav" }));
     fileInput.files = transfer.files;
-    await showFileName();
+    showFileName();
+    const tile = sampleList.children[sample.index];
+    tile.setAttribute("aria-current", "true");
+    if ($("#dropzone").getBoundingClientRect().top < 0) $(".workspace").scrollIntoView({ block: "start" });
     setStatus("範例已載入");
   } catch (error) {
     setStatus(error.name === "TimeoutError" ? "載入範例逾時，請稍後重試。" : error.message, true);
@@ -500,6 +610,7 @@ async function loadSample() {
 
 async function displayResult(result) {
   currentResult = result;
+  resultMode = mode;
   loadTrack("original", result.originalUrl);
   loadTrack("denoised", result.denoisedUrl);
   $("#metric-duration").textContent = formatTime(result.durationSeconds);
@@ -517,6 +628,8 @@ async function displayResult(result) {
   $("#result-expiry").hidden = false;
   void drawWaveform(result.originalUrl, "original-waveform", trackColors.original);
   void drawWaveform(result.denoisedUrl, "denoised-waveform", trackColors.denoised);
+  updateEditorState();
+  if (editor.getBoundingClientRect().top < 0) editor.scrollIntoView({ block: "start" });
 }
 
 async function submitAudio(event) {
@@ -654,6 +767,8 @@ async function handleLiveMessage(session, event) {
       const message = JSON.parse(event.data);
       if (message.type === "ready") {
         clearTimeout(session.timeout);
+        removeFile();
+        $("#session-name").textContent = "麥克風錄音";
         session.worklet = new AudioWorkletNode(getAudioContext(), "microphone-capture", {
           processorOptions: {
             chunkSeconds: settings.chunkSeconds,
@@ -674,7 +789,7 @@ async function handleLiveMessage(session, event) {
           const seconds = Math.floor(session.totalSamples / session.sampleRate);
           $("#recording-time").value = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
           $("#metric-duration").textContent = formatTime(seconds);
-          drawSamples(samples, "original-waveform", "#758bb3");
+          drawSamples(samples, "original-waveform", trackColors.original);
         };
         session.source = getAudioContext().createMediaStreamSource(session.stream);
         // The capture worklet emits silence; monitoring uses returned server audio.
@@ -710,7 +825,7 @@ async function handleLiveMessage(session, event) {
         const count = Math.min(pending.samples.length - used, cleaned.length - offset);
         const output = cleaned.subarray(offset, offset + count);
         $("#live-latency").textContent = "往返 " + Math.round(performance.now() - pending.sentAt) + " ms · 最長 " + settings.maxDurationSeconds / 60 + " 分鐘";
-        drawSamples(output, "denoised-waveform", "#168477");
+        drawSamples(output, "denoised-waveform", trackColors.denoised);
         monitorChunk(session, pending.samples.subarray(used, used + count), output);
         pending.offset = used + count;
         offset += count;
@@ -732,8 +847,6 @@ async function startMic() {
   const session = { pending: [], playing: new Set(), totalSamples: 0, nextPlayTime: 0 };
   micSession = session;
   updateControls();
-  clearResult();
-  $("#session-name").textContent = "麥克風錄音";
   $("#recording-time").value = "00:00";
   $("#live-latency").textContent = "正在連線 · 最長 " + settings.maxDurationSeconds / 60 + " 分鐘";
   setStatus("正在連線並取得麥克風…");
@@ -780,22 +893,36 @@ async function startMic() {
   }
 }
 
-async function showFileName() {
-  const version = ++selectionVersion;
+function removeFile() {
+  fileInput.value = "";
+  showFileName();
+}
+
+function isSupportedFile(file) {
+  return !!file && /\.(wav|mp3|m4a)$/i.test(file.name) && file.size <= settings.maxUploadBytes;
+}
+
+function showFileName() {
   const file = fileInput.files[0];
-  $("#file-label").textContent = file ? file.name : "選擇音訊檔";
+  sampleList.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  $("#file-label").textContent = file ? file.name : "將音訊檔拖放至此";
   $("#dropzone").classList.toggle("has-file", !!file);
+  $("#dropzone").title = file ? "更換音訊檔：" + file.name : "";
+  fileInput.setAttribute("aria-label", file ? "更換音訊檔：" + file.name : "選擇音訊檔");
+  $("#remove-file").hidden = !file;
   clearResult();
+  updateControls();
   if (!file) {
     $("#session-name").textContent = "未命名音訊";
-    $("#file-detail").textContent = "WAV · MP3 · M4A";
+    $("#file-detail").textContent = "WAV、MP3、M4A";
+    setStatus("等待音訊");
     return;
   }
   const format = file.name.split(".").pop().toUpperCase();
   const size = file.size < 1024 * 1024 ? Math.round(file.size / 1024) + " KB" : (file.size / 1024 / 1024).toFixed(1) + " MB";
   $("#file-detail").textContent = format + " · " + size;
   $("#session-name").textContent = file.name;
-  if (!/\.(wav|mp3|m4a)$/i.test(file.name) || file.size > settings.maxUploadBytes) {
+  if (!isSupportedFile(file)) {
     setStatus("請選擇 25 MB 以內的 WAV、MP3 或 M4A 音訊。", true);
     return;
   }
@@ -803,9 +930,6 @@ async function showFileName() {
   loadTrack("original", previewUrl);
   $("#original-meta").textContent = format + " · " + size;
   setStatus("音訊已載入");
-  void drawWaveform(previewUrl, "original-waveform", trackColors.original);
-  if (version !== selectionVersion) return;
-  if (Number.isFinite(originalAudio.duration)) $("#metric-duration").textContent = formatTime(originalAudio.duration);
 }
 
 for (const name of ["dragenter", "dragover", "dragleave", "drop"]) {
@@ -830,6 +954,10 @@ for (const name of ["file", "mic"]) {
   });
 }
 fileInput.addEventListener("change", showFileName);
+$("#remove-file").addEventListener("click", () => {
+  removeFile();
+  fileInput.focus();
+});
 form.addEventListener("submit", submitAudio);
 recordButton.addEventListener("click", () => micSession ? stopMic() : void startMic());
 strength.addEventListener("input", () => {
@@ -865,7 +993,16 @@ for (const kind of trackKinds) {
       if (name === "loadedmetadata" && !player.error && player.getAttribute("src")) {
         clearTimeout(mediaTimers[kind]);
         playbackStates[kind] = "ready";
-        if (kind === "original" && !currentResult) $("#metric-duration").textContent = formatTime(player.duration);
+        if (kind === "original" && previewUrl && player.currentSrc === previewUrl) {
+          $("#metric-duration").textContent = formatTime(player.duration);
+          // Avoid decoding a long compressed selection into a full PCM buffer just for preview.
+          if (previewTooLong()) {
+            $("#process-button").disabled = true;
+            if (mode === "file") setStatus("音訊超過長度限制，請選擇較短的檔案。", true);
+          } else {
+            void drawWaveform(previewUrl, "original-waveform", trackColors.original);
+          }
+        }
       }
       updateTrackFeedback(kind);
     });
@@ -884,7 +1021,10 @@ for (const kind of trackKinds) {
       return;
     }
     try {
-      if (player.ended) player.currentTime = 0;
+      const other = player === originalAudio ? denoisedAudio : originalAudio;
+      if (!other.paused && !other.ended && currentResult) {
+        player.currentTime = Math.min(other.currentTime, player.duration);
+      } else if (player.ended) player.currentTime = 0;
       await player.play();
     } catch (error) {
       if (error.name !== "AbortError") setStatus("音訊無法播放，請重新載入音訊。", true);
@@ -946,6 +1086,11 @@ async function loadConfig() {
     if (!response.ok) throw new Error("Server unavailable");
     settings = await response.json();
     $("#engine-option").hidden = !settings.separationEnabled;
+    if (settings.mediaRetentionSeconds > 0) {
+      const minutes = settings.mediaRetentionSeconds / 60;
+      $("#retention span").textContent = "音訊暫存 " + (minutes % 60 ? minutes + " 分鐘" : minutes / 60 + " 小時");
+      $("#retention").hidden = false;
+    }
     updateFileLimit();
     return true;
   } catch {
@@ -953,6 +1098,8 @@ async function loadConfig() {
     return false;
   }
 }
+drawSoundLines();
+buildSamples();
 if (window.lucide) window.lucide.createIcons();
 clearResult();
 updateStrength();

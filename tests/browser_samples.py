@@ -39,10 +39,17 @@ def run(url, executable):
                     for index, choice in enumerate(choices):
                         width, height = [(1280, 900), (390, 844), (320, 740)][index % 3]
                         page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height,
-                                  "deviceScaleFactor": 1, "mobile": False})
-                        page.evaluate("sampleSelect.value = " + json.dumps(choice["id"]))
-                        page.click("#sample-button")
+                                  "deviceScaleFactor": 1, "mobile": width <= 760})
+                        if width <= 760:
+                            page.evaluate("sampleSelect.value = " + json.dumps(choice["id"]))
+                            button = "#sample-button"
+                        else:
+                            button = '[data-sample="' + choice["id"] + '"]'
+                        assert page.evaluate("!!document.querySelector(" + json.dumps(button) + ").offsetWidth")
+                        page.click(button)
                         page.wait_for("document.querySelector('#status').textContent === '範例已載入'", seconds=30)
+                        page.wait_for("document.querySelector('#original-track').dataset.waveformState === 'ready'")
+                        assert page.evaluate("document.querySelector('[data-sample][aria-current]').dataset.sample") == choice["id"]
                         page.wait_for("!document.querySelector('[data-play=original]').disabled", seconds=30)
                         assert page.evaluate("fileInput.files[0].name") == choice["name"]
                         assert page.evaluate("originalAudio.duration > 10 && originalAudio.duration < 20")
@@ -59,19 +66,22 @@ def run(url, executable):
                         page.screenshot(artifacts / (choice["id"] + "-" + str(width) + ".png"))
                         assert not page.errors, page.errors
                         page.clear_recordings()
+                        if index < len(choices) - 1:
+                            page.click("#remove-file")
                         print(json.dumps({"sample": choice["id"], "viewport": width,
                                           "originalPlayback": True, "denoisedPlayback": True,
                                           "privateDeletion": True}), flush=True)
+                    page.call("Emulation.setDeviceMetricsOverride", {"width":1280,"height":900,"deviceScaleFactor":1,"mobile":False})
                     page.evaluate("""window.realFetch = window.fetch.bind(window);
                         window.fetch = (input, init) => String(input).startsWith('/assets/sample-')
                             ? Promise.resolve(new Response('', {status:503})) : realFetch(input, init);""")
                     previous = page.evaluate("fileInput.files[0].name")
-                    page.click("#sample-button")
+                    page.click("[data-sample=fan]")
                     page.wait_for("!busy && document.querySelector('#status').classList.contains('error')")
                     assert page.evaluate("!sampleSelect.disabled && !document.querySelector('#sample-button').disabled")
                     assert page.evaluate("fileInput.files[0].name") == previous
                     page.evaluate("window.fetch = realFetch")
-                    page.click("#sample-button")
+                    page.click("[data-sample=fan]")
                     page.wait_for("document.querySelector('#status').textContent === '範例已載入'")
                     if page.evaluate("settings.separationEnabled"):
                         page.evaluate("fileEngine.value='separate'; fileEngine.dispatchEvent(new Event('change'))")
